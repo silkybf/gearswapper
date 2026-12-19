@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: GearSwapper
+## Notes: Equip your riding set on mount and restore your previous gear on dismount.
+## Version: 1.2.0
+## SavedVariablesPerCharacter: GearSwapperDB
+
+GearSwapper.lua

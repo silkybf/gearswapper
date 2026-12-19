@@ -1,5 +1,43 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
-
 # GearSwapper
 
-Created in [T3 Code](https://t3.codes).
+GearSwapper equips your riding gear when you mount in **World of Warcraft: Forever** and restores what you were wearing when you dismount. You only need one riding set in Equipment Manager.
+
+The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
+
+**Version 1.2.0** · Tested in WoW Forever 1.60.1 · Settings are saved per character.
+
+## Installation
+
+1. [Download the latest build](https://github.com/silkybf/gearswapper/archive/refs/heads/main.zip) and extract the ZIP.
+2. Rename the extracted folder containing `GearSwapper.toc` and `GearSwapper.lua` to `GearSwapper`.
+3. Move that folder into `World of Warcraft/_forever_/Interface/AddOns/`.
+4. Restart WoW and enable GearSwapper in the AddOns menu.
+
+## First ride
+
+1. Put on your riding gear and save it in Equipment Manager as **Mount**. If you already have a set called **Riding Gear**, for example, type `/gswap mount Riding Gear` instead.
+2. Equip your everyday gear. Keep your riding items in your bags.
+3. Mount to equip the riding set. Dismount to restore your previous gear one slot at a time.
+
+If you already have the riding set equipped when you mount, GearSwapper skips the swap.
+
+## Chat commands
+
+| Command | Action |
+| --- | --- |
+| `/gswap` | Show your current settings and available commands. |
+| `/gswap list` | List available Equipment Manager sets. |
+| `/gswap mount NAME` | Choose an existing riding set. Names can contain spaces. |
+| `/gswap off` | Disable automatic swaps and restore any pending gear. |
+| `/gswap on` | Enable automatic swaps. |
+| `/gswap retry` | Retry a swap or restore after fixing a problem. |
+
+## Troubleshooting
+
+- **Dismounted in combat?** GearSwapper waits until combat ends. You may spend the fight in riding gear.
+- **Missing set?** Run `/gswap list` and use the exact set name with `/gswap mount NAME`.
+- **Incomplete restore?** Clear your cursor, make sure the original items are in your bags, free up bag space, then type `/gswap retry`.
+
+### Upgrading from 1.1
+
+Version 1.2 stores your previous gear in the addon's per-character data. Once you have dismounted and confirmed your gear is back, you can delete the old **GS Return** set from Equipment Manager.
