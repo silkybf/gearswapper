@@ -122,19 +122,26 @@ local function applySpec()
     end)
 end
 
+local function swapsEnabled()
+    local _, kind = IsInInstance()
+    return db.enabled and (kind ~= "party" or db.dungeons)
+end
+
 local function update()
     timer = nil
     if not db then return end
+    local allowed = swapsEnabled()
+    if not allowed then db.pendingSpec = nil end
     local group = activeGroup()
     if group and group ~= db.lastGroup then
         if db.lastGroup then
-            db.pendingSpec = db.enabled and db.specs[group] and group or nil
+            db.pendingSpec = allowed and db.specs[group] and group or nil
         end
         db.lastGroup = group
     end
     -- Flight paths can report mounted. Resume pending work after landing.
     if UnitOnTaxi("player") or InCombatLockdown() or UnitIsDeadOrGhost("player") then return end
-    local riding = db.enabled and IsMounted()
+    local riding = allowed and IsMounted()
     if not riding and not db.restore and not db.pendingSpec then return end
 
     if not sets or not sets.UseEquipmentSet then
@@ -165,7 +172,7 @@ local function update()
     if riding and not db.restore and not snapshot(id) then return end
     sets.UseEquipmentSet(id)
     C_Timer.After(1, function()
-        if UnitOnTaxi("player") or InCombatLockdown() or riding ~= (db.enabled and IsMounted()) then return end
+        if UnitOnTaxi("player") or InCombatLockdown() or riding ~= (swapsEnabled() and IsMounted()) then return end
         if not equipped(id) then
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
         elseif not riding and db.restore == name then
@@ -183,6 +190,28 @@ end
 for _, event in ipairs({"ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_COMBAT_CONFIG_CHANGED"}) do
     if C_EventUtils and C_EventUtils.IsEventValid(event) then frame:RegisterEvent(event) end
 end
+local function registerSettings()
+    local panel = CreateFrame("Frame")
+    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("GearSwapper")
+
+    local toggle = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    toggle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -16)
+    toggle.Text:SetText("Enable gear swaps in dungeons")
+    toggle:SetChecked(db.dungeons)
+    toggle:SetScript("OnClick", function(self)
+        db.dungeons = not not self:GetChecked()
+        schedule()
+    end)
+
+    local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT", toggle, "BOTTOMLEFT", 4, -6)
+    hint:SetText("Controls mount and spec swaps for this character in party dungeons. Raids are unaffected.")
+    local category = Settings.RegisterCanvasLayoutCategory(panel, "GearSwapper")
+    Settings.RegisterAddOnCategory(category)
+end
+
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
@@ -195,6 +224,8 @@ frame:SetScript("OnEvent", function(_, event)
         GearSwapperDB = GearSwapperDB or { enabled = true, mount = "Mount" }
         db = GearSwapperDB
         db.specs = db.specs or {}
+        if db.dungeons == nil then db.dungeons = true end
+        registerSettings()
         db.backupID = nil
         db.normal = nil -- Preserve any pending restore from version 1.0.
     end
@@ -218,7 +249,7 @@ SlashCmdList.GEARSWAPPER = function(input)
                 return
             end
             db.specs[group] = sets.GetEquipmentSetInfo(id)
-            db.pendingSpec = db.enabled and group or nil
+            db.pendingSpec = swapsEnabled() and group or nil
             schedule()
         end
         say("Talent group " .. group .. " = " .. (db.specs[group] or "Unassigned"))

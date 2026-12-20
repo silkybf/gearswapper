@@ -4,7 +4,7 @@ GearSwapper switches equipment sets when you change talent groups. It also equip
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.3.1** · WoW Forever 1.60.1 · Settings are saved per character.
+**Version 1.4.0** · WoW Forever 1.60.1 · Settings are saved per character.
 
 ## Installation
 
@@ -32,6 +32,14 @@ Switching to an unassigned group leaves your gear alone. A spec change while
 mounted waits until dismount, when GearSwapper restores your previous items
 before applying the new spec set. Avoid enabling another addon's automatic
 spec swaps at the same time.
+
+## Dungeon settings
+
+Under **Settings → AddOns → GearSwapper**, clear **Enable gear swaps in dungeons**
+to stop automatic mount and spec swaps in party dungeons for this character.
+The option starts enabled. Raids and outdoor areas are unaffected. If you enter
+with riding gear on, GearSwapper still restores your previous items. Spec changes
+skipped inside a dungeon are not replayed when you leave.
 
 ## Chat commands
 
