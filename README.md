@@ -1,10 +1,10 @@
 # GearSwapper
 
-GearSwapper equips your riding gear when you mount in **World of Warcraft: Forever** and restores what you were wearing when you dismount. You only need one riding set in Equipment Manager.
+GearSwapper switches equipment sets when you change talent groups. It also equips your riding gear when you mount in **World of Warcraft: Forever** and restores what you were wearing when you dismount. You only need one riding set in Equipment Manager.
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.2.0** · Tested in WoW Forever 1.60.1 · Settings are saved per character.
+**Version 1.3.1** · WoW Forever 1.60.1 · Settings are saved per character.
 
 ## Installation
 
@@ -19,7 +19,19 @@ The addon remembers individual items before each swap, including which copy of a
 2. Equip your everyday gear. Keep your riding items in your bags.
 3. Mount to equip the riding set. Dismount to restore your previous gear one slot at a time.
 
-If you already have the riding set equipped when you mount, GearSwapper skips the swap.
+Flight paths do not trigger riding gear. Pending swaps resume after landing. If you already have the riding set equipped when you mount, GearSwapper skips the swap.
+
+## Gear for each spec
+
+1. Activate your first spec and type `/gswap list` to check your saved set names.
+2. Use `/gswap spec Tank Gear` to bind **Tank Gear** to the active talent group.
+3. Switch to your other spec and use `/gswap spec Heal` to bind **Heal**.
+
+Use your own set names. Binding a set equips it immediately when enabled and safe.
+Switching to an unassigned group leaves your gear alone. A spec change while
+mounted waits until dismount, when GearSwapper restores your previous items
+before applying the new spec set. Avoid enabling another addon's automatic
+spec swaps at the same time.
 
 ## Chat commands
 
@@ -28,6 +40,9 @@ If you already have the riding set equipped when you mount, GearSwapper skips th
 | `/gswap` | Show your current settings and available commands. |
 | `/gswap list` | List available Equipment Manager sets. |
 | `/gswap mount NAME` | Choose an existing riding set. Names can contain spaces. |
+| `/gswap spec` | Show the active talent group and assigned set. |
+| `/gswap spec NAME` | Assign a saved set to the active group. |
+| `/gswap unspec` | Remove the active group's assignment. |
 | `/gswap off` | Disable automatic swaps and restore any pending gear. |
 | `/gswap on` | Enable automatic swaps. |
 | `/gswap retry` | Retry a swap or restore after fixing a problem. |

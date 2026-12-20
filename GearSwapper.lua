@@ -85,6 +85,7 @@ local function restore()
     end
     if not pending then
         db.restore = nil
+        if db.pendingSpec then schedule() end
     elseif attempts < 35 and not GetCursorInfo() then
         attempts = attempts + 5
         schedule()
@@ -94,16 +95,53 @@ local function restore()
     end
     attempts = 0
 end
+local function activeGroup()
+    local api = C_SpecializationInfo
+    return api and api.GetActiveSpecGroup and api.GetActiveSpecGroup()
+end
+
+local function applySpec()
+    local group = db.pendingSpec
+    if not group or group ~= activeGroup() then return end
+    local name = db.specs[group]
+    if not name then db.pendingSpec = nil return end
+    local id = sets.GetEquipmentSetID(name)
+    if not id then
+        say("Missing set '" .. name .. "'. Use /gswap spec NAME or /gswap unspec.")
+        return
+    end
+    if equipped(id) then db.pendingSpec = nil return end
+    sets.UseEquipmentSet(id)
+    C_Timer.After(1, function()
+        if db.pendingSpec ~= group or db.specs[group] ~= name or activeGroup() ~= group then return end
+        if equipped(id) then
+            db.pendingSpec = nil
+        elseif not InCombatLockdown() and not IsMounted() then
+            say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
+        end
+    end)
+end
+
 local function update()
     timer = nil
-    if not db or InCombatLockdown() or UnitIsDeadOrGhost("player") then return end
+    if not db then return end
+    local group = activeGroup()
+    if group and group ~= db.lastGroup then
+        if db.lastGroup then
+            db.pendingSpec = db.enabled and db.specs[group] and group or nil
+        end
+        db.lastGroup = group
+    end
+    -- Flight paths can report mounted. Resume pending work after landing.
+    if UnitOnTaxi("player") or InCombatLockdown() or UnitIsDeadOrGhost("player") then return end
     local riding = db.enabled and IsMounted()
-    if not riding and not db.restore then return end
+    if not riding and not db.restore and not db.pendingSpec then return end
 
     if not sets or not sets.UseEquipmentSet then
         say("Equipment Manager is unavailable.")
         return
     end
+    if not riding and not db.restore then return applySpec() end
     if not riding and type(db.restore) == "table" then return restore() end
     -- Older versions may still have a pending return set name.
     attempts = 0
@@ -114,7 +152,10 @@ local function update()
         return
     end
     if equipped(id) then
-        if not riding then db.restore = nil end
+        if not riding then
+            db.restore = nil
+            if db.pendingSpec then schedule() end
+        end
         return
     end
     if riding and (name == "GS Return") then
@@ -124,11 +165,12 @@ local function update()
     if riding and not db.restore and not snapshot(id) then return end
     sets.UseEquipmentSet(id)
     C_Timer.After(1, function()
-        if InCombatLockdown() or riding ~= (db.enabled and IsMounted()) then return end
+        if UnitOnTaxi("player") or InCombatLockdown() or riding ~= (db.enabled and IsMounted()) then return end
         if not equipped(id) then
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
         elseif not riding and db.restore == name then
             db.restore = nil
+            if db.pendingSpec then schedule() end
         end
     end)
 end
@@ -138,9 +180,13 @@ schedule = function()
     timer = C_Timer.NewTimer(0.2, update)
 end
 
+for _, event in ipairs({"ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_COMBAT_CONFIG_CHANGED"}) do
+    if C_EventUtils and C_EventUtils.IsEventValid(event) then frame:RegisterEvent(event) end
+end
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+frame:RegisterEvent("PLAYER_CONTROL_GAINED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("PLAYER_ALIVE")
 frame:RegisterEvent("PLAYER_UNGHOST")
@@ -148,6 +194,7 @@ frame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
         GearSwapperDB = GearSwapperDB or { enabled = true, mount = "Mount" }
         db = GearSwapperDB
+        db.specs = db.specs or {}
         db.backupID = nil
         db.normal = nil -- Preserve any pending restore from version 1.0.
     end
@@ -158,7 +205,25 @@ SLASH_GEARSWAPPER1 = "/gswap"
 SlashCmdList.GEARSWAPPER = function(input)
     local cmd, name = input:match("^%s*(%S*)%s*(.-)%s*$")
     cmd = cmd:lower()
-    if cmd == "list" then
+    if cmd == "spec" or cmd == "unspec" then
+        local group = activeGroup()
+        if not group then say("Active talent group unavailable.") return end
+        if cmd == "unspec" then
+            db.specs[group] = nil
+            db.pendingSpec = nil
+        elseif name ~= "" then
+            local id = sets.GetEquipmentSetID(name)
+            if not id or name == "GS Return" then
+                say("Choose a saved set from /gswap list.")
+                return
+            end
+            db.specs[group] = sets.GetEquipmentSetInfo(id)
+            db.pendingSpec = db.enabled and group or nil
+            schedule()
+        end
+        say("Talent group " .. group .. " = " .. (db.specs[group] or "Unassigned"))
+        return
+    elseif cmd == "list" then
         local names = {}
         for _, id in ipairs(sets.GetEquipmentSetIDs()) do
             if sets.GetEquipmentSetInfo(id) ~= "GS Return" then
@@ -176,7 +241,9 @@ SlashCmdList.GEARSWAPPER = function(input)
         db.mount = sets.GetEquipmentSetInfo(id)
     elseif cmd == "on" or cmd == "off" then
         db.enabled = cmd == "on"
+        if not db.enabled then db.pendingSpec = nil end
     elseif cmd ~= "retry" then
+        say("/gswap spec [NAME] to view or bind the current spec, /gswap unspec to clear")
         say("/gswap list, /gswap mount NAME, /gswap on, off or retry")
         say((db.enabled and "On" or "Off") .. " | Mount = " .. db.mount .. " | Return = Previous gear")
         return
