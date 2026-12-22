@@ -100,6 +100,11 @@ local function activeGroup()
     return api and api.GetActiveSpecGroup and api.GetActiveSpecGroup()
 end
 
+local function swapsEnabled()
+    local _, kind = IsInInstance()
+    return db.enabled and (kind ~= "party" or db.dungeons)
+end
+
 local specAttempt = 0
 local specInFlight = false
 local function clearSpecAttempt()
@@ -107,19 +112,32 @@ local function clearSpecAttempt()
     specInFlight = false
 end
 
+local function resetSpec(group)
+    db.pendingSpec = group
+    db.specFailed = nil
+    clearSpecAttempt()
+end
+
+local function busy()
+    return UnitOnTaxi("player") or InCombatLockdown() or UnitIsDeadOrGhost("player")
+end
+
 local function applySpec()
     local group = db.pendingSpec
-    if not group or db.specFailed or group ~= activeGroup() then return end
+    if not group or group ~= activeGroup() then return end
     local name = db.specs[group]
-    if not name then db.pendingSpec = nil clearSpecAttempt() return end
+    if not name then resetSpec(nil) return end
     local id = sets.GetEquipmentSetID(name)
     if not id then
-        db.specFailed = true
-        say("Missing set '" .. name .. "'. Use /gswap spec NAME or /gswap unspec.")
+        if not db.specFailed then
+            db.specFailed = true
+            clearSpecAttempt()
+            say("Missing set '" .. name .. "'. Use /gswap spec NAME, /gswap unspec or /gswap retry.")
+        end
         return
     end
-    if equipped(id) then db.pendingSpec = nil clearSpecAttempt() return end
-    if specInFlight then return end
+    if equipped(id) then resetSpec(nil) return end
+    if db.specFailed or specInFlight then return end
     specAttempt = specAttempt + 1
     local attempt = specAttempt
     specInFlight = true
@@ -129,28 +147,21 @@ local function applySpec()
         specInFlight = false
         if db.pendingSpec ~= group or db.specs[group] ~= name or activeGroup() ~= group then return end
         if equipped(id) then
-            db.pendingSpec = nil
-        elseif not InCombatLockdown() and not IsMounted() then
+            resetSpec(nil)
+        elseif not busy() and not IsMounted() and not db.restore and swapsEnabled() then
             db.specFailed = true
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
         end
     end)
 end
 
-local function swapsEnabled()
-    local _, kind = IsInInstance()
-    return db.enabled and (kind ~= "party" or db.dungeons)
-end
-
 local function noteGroup()
     local allowed = swapsEnabled()
-    if not allowed then db.pendingSpec = nil clearSpecAttempt() end
+    if not allowed and not db.specFailed then resetSpec(nil) end
     local group = activeGroup()
     if group and group ~= db.lastGroup then
         if db.lastGroup then
-            db.pendingSpec = allowed and db.specs[group] and group or nil
-            db.specFailed = nil
-            clearSpecAttempt()
+            resetSpec(allowed and db.specs[group] and group or nil)
         end
         db.lastGroup = group
     end
@@ -162,7 +173,7 @@ local function update()
     noteGroup()
     local allowed = swapsEnabled()
     -- Flight paths can report mounted. Resume pending work after landing.
-    if UnitOnTaxi("player") or InCombatLockdown() or UnitIsDeadOrGhost("player") then return end
+    if busy() then return end
     local riding = allowed and IsMounted()
     if not riding and not db.restore and not db.pendingSpec then return end
 
@@ -171,6 +182,7 @@ local function update()
         return
     end
     if not riding and not db.restore then return applySpec() end
+    clearSpecAttempt()
     if not riding and type(db.restore) == "table" then return restore() end
     -- Older versions may still have a pending return set name.
     attempts = 0
@@ -266,9 +278,7 @@ SlashCmdList.GEARSWAPPER = function(input)
         if not group then say("Active talent group unavailable.") return end
         if cmd == "unspec" then
             db.specs[group] = nil
-            db.pendingSpec = nil
-            db.specFailed = nil
-            clearSpecAttempt()
+            resetSpec(nil)
         elseif name ~= "" then
             local id = sets.GetEquipmentSetID(name)
             if not id or name == "GS Return" then
@@ -276,9 +286,7 @@ SlashCmdList.GEARSWAPPER = function(input)
                 return
             end
             db.specs[group] = sets.GetEquipmentSetInfo(id)
-            db.pendingSpec = swapsEnabled() and group or nil
-            db.specFailed = nil
-            clearSpecAttempt()
+            resetSpec(swapsEnabled() and group or nil)
             schedule()
         end
         say("Talent group " .. group .. " = " .. (db.specs[group] or "Unassigned"))
@@ -302,13 +310,10 @@ SlashCmdList.GEARSWAPPER = function(input)
     elseif cmd == "on" or cmd == "off" then
         db.enabled = cmd == "on"
         if not db.enabled then
-            db.pendingSpec = nil
-            db.specFailed = nil
-            clearSpecAttempt()
+            resetSpec(nil)
         end
     elseif cmd == "retry" then
-        db.specFailed = nil
-        clearSpecAttempt()
+        resetSpec(db.pendingSpec)
     else
         say("/gswap spec [NAME] to view or bind the current spec, /gswap unspec to clear")
         say("/gswap list, /gswap mount NAME, /gswap on, off or retry")
