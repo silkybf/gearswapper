@@ -100,20 +100,33 @@ local function activeGroup()
     return api and api.GetActiveSpecGroup and api.GetActiveSpecGroup()
 end
 
+local specAttempt = 0
+local specInFlight = false
+local function clearSpecAttempt()
+    specAttempt = specAttempt + 1
+    specInFlight = false
+end
+
 local function applySpec()
     local group = db.pendingSpec
     if not group or db.specFailed or group ~= activeGroup() then return end
     local name = db.specs[group]
-    if not name then db.pendingSpec = nil return end
+    if not name then db.pendingSpec = nil clearSpecAttempt() return end
     local id = sets.GetEquipmentSetID(name)
     if not id then
         db.specFailed = true
         say("Missing set '" .. name .. "'. Use /gswap spec NAME or /gswap unspec.")
         return
     end
-    if equipped(id) then db.pendingSpec = nil return end
+    if equipped(id) then db.pendingSpec = nil clearSpecAttempt() return end
+    if specInFlight then return end
+    specAttempt = specAttempt + 1
+    local attempt = specAttempt
+    specInFlight = true
     sets.UseEquipmentSet(id)
     C_Timer.After(1, function()
+        if attempt ~= specAttempt then return end
+        specInFlight = false
         if db.pendingSpec ~= group or db.specs[group] ~= name or activeGroup() ~= group then return end
         if equipped(id) then
             db.pendingSpec = nil
@@ -131,12 +144,13 @@ end
 
 local function noteGroup()
     local allowed = swapsEnabled()
-    if not allowed then db.pendingSpec = nil end
+    if not allowed then db.pendingSpec = nil clearSpecAttempt() end
     local group = activeGroup()
     if group and group ~= db.lastGroup then
         if db.lastGroup then
             db.pendingSpec = allowed and db.specs[group] and group or nil
             db.specFailed = nil
+            clearSpecAttempt()
         end
         db.lastGroup = group
     end
@@ -254,6 +268,7 @@ SlashCmdList.GEARSWAPPER = function(input)
             db.specs[group] = nil
             db.pendingSpec = nil
             db.specFailed = nil
+            clearSpecAttempt()
         elseif name ~= "" then
             local id = sets.GetEquipmentSetID(name)
             if not id or name == "GS Return" then
@@ -263,6 +278,7 @@ SlashCmdList.GEARSWAPPER = function(input)
             db.specs[group] = sets.GetEquipmentSetInfo(id)
             db.pendingSpec = swapsEnabled() and group or nil
             db.specFailed = nil
+            clearSpecAttempt()
             schedule()
         end
         say("Talent group " .. group .. " = " .. (db.specs[group] or "Unassigned"))
@@ -288,9 +304,11 @@ SlashCmdList.GEARSWAPPER = function(input)
         if not db.enabled then
             db.pendingSpec = nil
             db.specFailed = nil
+            clearSpecAttempt()
         end
     elseif cmd == "retry" then
         db.specFailed = nil
+        clearSpecAttempt()
     else
         say("/gswap spec [NAME] to view or bind the current spec, /gswap unspec to clear")
         say("/gswap list, /gswap mount NAME, /gswap on, off or retry")
