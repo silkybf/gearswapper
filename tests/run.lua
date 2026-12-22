@@ -335,4 +335,91 @@ test("Crafting only swaps for the assigned personal profession", function()
     assert(not db.restore and gear[5]=="chest")
 end)
 
+test("Instance sets restore across mounts, exits and disabled visits", function()
+    local map=12
+    GetInstanceInfo=function() return "Vault",nil,nil,nil,nil,nil,nil,map end
+    instance="party"
+    cmd("instance Tank")
+    drain()
+    assert(gear[5]=="armor")
+    ride(true)
+    assert(gear[1]=="ride")
+    ride(false)
+    assert(gear[5]=="armor" and gear[1]=="helm")
+    map=13
+    fire("ZONE_CHANGED_NEW_AREA")
+    drain()
+    assert(gear[5]=="chest" and not db.restore)
+    GearSwapperToggle_dungeons:Click()
+    map=12
+    fire("PLAYER_ENTERING_WORLD")
+    drain()
+    assert(gear[5]=="chest")
+    GearSwapperToggle_dungeons:Click()
+    drain()
+    assert(gear[5]=="armor")
+    cmd("uninstance")
+    drain()
+    assert(gear[5]=="chest" and not db.restore)
+end)
+
+test("Raid outfit yields to assigned spec until next visit", function()
+    GetInstanceInfo=function() return "Raid",nil,nil,nil,nil,nil,nil,22 end
+    instance="raid"
+    cmd("instance Tank")
+    drain()
+    db.specs[2],group="Other",2
+    fire("PLAYER_TALENT_UPDATE")
+    drain()
+    assert(gear[1]=="second" and gear[5]=="chest" and not db.restore)
+    fire("PLAYER_ENTERING_WORLD")
+    drain()
+    assert(gear[5]=="chest")
+    instance=nil
+    fire("PLAYER_ENTERING_WORLD")
+    drain()
+    instance="raid"
+    fire("PLAYER_ENTERING_WORLD")
+    drain()
+    assert(gear[5]=="armor")
+    combat=true
+    instance=nil
+    fire("PLAYER_ENTERING_WORLD")
+    drain()
+    assert(db.restore)
+    combat=false
+    fire("PLAYER_REGEN_ENABLED")
+    drain()
+    assert(not db.restore and gear[5]=="chest")
+end)
+
+test("Disabled riding and ignored weapons leave raid gear alone", function()
+    GetInstanceInfo=function() return "Raid",nil,nil,nil,nil,nil,nil,44 end
+    instance="raid"
+    gear[16]="axe"
+    GearSwapperToggle_mountEnabled:Click()
+    cmd("instance Tank")
+    drain()
+    assert(gear[5]=="armor" and not db.restore[16])
+    gear[16]="sword"
+    ride(true)
+    assert(gear[5]=="armor" and uses==1)
+    ride(false)
+    cmd("uninstance")
+    drain()
+    assert(gear[16]=="sword" and gear[5]=="chest" and uses==1)
+end)
+
+test("Repeated crafting updates do not delay or repeat failed swaps", function()
+    C_TradeSkillUI={GetBaseProfessionInfo=function() return {professionID=7} end}
+    db.activities["trade:7"]="Missing"
+    fire("TRADE_SKILL_SHOW")
+    for i=1,10 do fire("TRADE_SKILL_UPDATE") drain(0.1) end
+    assert(#log==1)
+    C_TradeSkillUI.GetBaseProfessionInfo=function() error("Unavailable") end
+    fire("TRADE_SKILL_UPDATE")
+    drain()
+    assert(#log==1)
+end)
+
 io.write(passed, " isolated scenarios and the restoration suite passed\n")

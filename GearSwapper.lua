@@ -31,7 +31,7 @@ local function snapshot(id, context)
     end
     for slot = 1, 19 do
         -- A two-handed pole can displace an ignored off-hand item.
-        local weapon = context ~= "mount" and (slot == 16 or slot == 17)
+        local weapon = context ~= "mount" and slot == 17 and not ignored[16]
         if (weapon or not ignored[slot]) and saved[slot] == nil then
             local guid = worn(slot)
             if guid == nil then
@@ -124,25 +124,40 @@ local function swapsEnabled()
     return db.enabled and (kind ~= "party" or db.dungeons) and (kind ~= "raid" or db.raids)
 end
 
-local fishing, tradeOpen
+local fishing, tradeOpen, tradeKey
 local function professionKey()
     local api = C_TradeSkillUI
     if not tradeOpen or not api or not api.GetBaseProfessionInfo then return end
     if api.IsTradeSkillLinked and api.IsTradeSkillLinked() then return end
-    local info = api.GetBaseProfessionInfo()
+    local ok, info = pcall(api.GetBaseProfessionInfo)
+    if not ok then return end
     local id = info and (info.professionID or info.parentProfessionID or info.skillLineID)
     if id and id > 0 then return "trade:" .. id end
 end
 
+local function instanceKey()
+    local _, kind = IsInInstance()
+    if (kind ~= "party" and kind ~= "raid") or not GetInstanceInfo then return end
+    local id = select(8, GetInstanceInfo())
+    if id and id > 0 then return "instance:" .. id end
+end
+
+local function noteInstance()
+    local key = instanceKey()
+    if key ~= db.lastInstance then
+        db.lastInstance = key
+        db.skipInstance = nil
+    end
+end
+
 local function temporarySet()
     if not swapsEnabled() then return end
-    if IsMounted() then
-        if db.mountEnabled then return "mount", db.mount end
-        return
-    end
+    if IsMounted() and db.mountEnabled then return "mount", db.mount end
     if fishing then return "fish", db.activities.fish end
-    local key = professionKey()
+    local key = tradeKey
     if key and db.activities[key] then return key, db.activities[key] end
+    key = instanceKey()
+    if key and not db.skipInstance and db.activities[key] then return key, db.activities[key] end
 end
 
 local specAttempt = 0
@@ -216,7 +231,11 @@ end
 local function update()
     timer = nil
     if not db then return end
+    noteInstance()
     noteGroup()
+    if db.pendingSpec and db.lastInstance and swapsEnabled() and db.specEnabled then
+        db.skipInstance = true
+    end
     -- Flight paths can report mounted. Resume pending work after landing.
     if busy() then return end
     local context, name = temporarySet()
@@ -476,17 +495,23 @@ end
 frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 frame:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 frame:RegisterEvent("PLAYER_CONTROL_GAINED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("PLAYER_ALIVE")
 frame:RegisterEvent("PLAYER_UNGHOST")
 frame:SetScript("OnEvent", function(_, event)
-    if event == "TRADE_SKILL_SHOW" then tradeOpen = true end
-    if event == "TRADE_SKILL_CLOSE" then tradeOpen = nil end
-    if event == "TRADE_SKILL_UPDATE" and (not tradeOpen or not db or not next(db.activities)) then return end
+    if event == "TRADE_SKILL_CLOSE" then
+        tradeOpen, tradeKey = nil, nil
+    elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" then
+        if event == "TRADE_SKILL_SHOW" then tradeOpen = true end
+        local key = professionKey()
+        if key == tradeKey then return end
+        tradeKey = key
+    end
     if event == "PLAYER_ENTERING_WORLD" or (event == "PLAYER_MOUNT_DISPLAY_CHANGED" and IsMounted()) then
-        fishing, tradeOpen = nil, nil
+        fishing, tradeOpen, tradeKey = nil, nil, nil
     end
     if event == "EQUIPMENT_SETS_CHANGED" then refresh() return end
     if event == "PLAYER_LOGIN" then
@@ -525,9 +550,22 @@ SlashCmdList.GEARSWAPPER = function(input)
         fishing = nil
         schedule()
         return
+    elseif cmd == "instance" or cmd == "uninstance" then
+        noteInstance()
+        local key = db.lastInstance
+        if not key then say("Enter a dungeon or raid first.") return end
+        if cmd == "uninstance" then
+            assign(key, nil)
+        elseif name ~= "" then
+            if not assign(key, name) then return end
+            db.skipInstance = nil
+        end
+        say("Instance set = " .. (db.activities[key] or "Unassigned"))
+        return
     elseif cmd == "profession" or cmd == "unprofession" then
         local key = professionKey()
         if not key then say("Open your own crafting window first.") return end
+        tradeKey = key
         if cmd == "unprofession" then
             assign(key, nil)
         elseif name ~= "" and not assign(key, name) then return end
@@ -569,6 +607,7 @@ SlashCmdList.GEARSWAPPER = function(input)
     elseif cmd == "retry" then
         retry()
     else
+        say("/gswap instance [NAME] or uninstance inside a dungeon or raid")
         say("/gswap fish [NAME], stop, profession [NAME] or unprofession")
         say("/gswap spec [NAME] to view or bind the current spec, /gswap unspec to clear")
         say("/gswap list, /gswap mount NAME, /gswap on, off, retry or cancel")

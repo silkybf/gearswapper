@@ -4,7 +4,7 @@ GearSwapper switches equipment sets when you change talent groups. It also equip
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.7.0** 路 WoW Forever 1.60.1 路 Settings are saved per character.
+**Version 1.8.0** 路 WoW Forever 1.60.1 路 Settings are saved per character.
 
 ## Installation
 
@@ -55,7 +55,7 @@ New switches default to on.
 
 ### Notifications and minimap
 
-Both options start off. **Chat notifications** reports confirmed gear changes.
+Both options start off. **Chat notifications** shows confirmed swaps in chat.
 Enable **Minimap button** to open settings with a left-click, toggle GearSwapper
 with a right-click, or drag the button around the map.
 
@@ -71,6 +71,15 @@ a set. Opening that profession equips it and closing it restores your gear.
 This requires a window that exposes a profession ID. Keep bag space for weapons.
 All activity assignments are optional and respect your instance preferences.
 
+## Dungeon and raid outfits
+
+Inside a dungeon or raid, run `/gswap instance Fire Resist` with a saved set name.
+GearSwapper remembers that instance ID across visits and difficulties sharing
+the same ID. The corresponding Dungeons or Raids checkbox must be enabled.
+Leaving restores your previous gear. Mounting or crafting temporarily replaces
+the instance outfit. Switching to an assigned spec takes priority for the rest
+of the visit. Assign the instance set again to reactivate it.
+
 ## Chat commands
 
 | Command | Action |
@@ -85,6 +94,8 @@ All activity assignments are optional and respect your instance preferences.
 | `/gswap stop` | End fishing. |
 | `/gswap profession [NAME]` | View or assign the open profession抯 set. |
 | `/gswap unprofession` | Clear the open profession抯 assignment. |
+| `/gswap instance [NAME]` | View or assign the current dungeon or raid outfit. |
+| `/gswap uninstance` | Remove the current instance assignment. |
 | `/gswap off` | Disable automatic swaps and restore any pending gear. |
 | `/gswap on` | Enable automatic swaps. |
 | `/gswap retry` | Retry a swap or restore after fixing a problem. |
