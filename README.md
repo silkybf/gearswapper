@@ -43,6 +43,8 @@ skipped inside a dungeon are not replayed when you leave.
 
 ## Chat commands
 
+Type these commands in the in-game chat window.
+
 | Command | Action |
 | --- | --- |
 | `/gswap` | Show your current settings and available commands. |
