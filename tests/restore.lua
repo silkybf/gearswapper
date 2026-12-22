@@ -63,14 +63,26 @@ ItemLocation = {
 C_Item = {GetItemGUID=function(item) if item ~= unavailable then return item end end}
 C_Container = {
     GetContainerNumSlots=function() return 20 end,
-    GetContainerNumFreeSlots=function() return 10,0 end,
+    GetContainerNumFreeSlots=function()
+        local free = 0
+        for i=1,20 do if not bags[i] then free = free + 1 end end
+        return free,0
+    end,
     GetContainerItemInfo=function(_,pos) if bags[pos] then return {} end end,
     PickupContainerItem=function(_,pos) cursor,bags[pos] = bags[pos],cursor end
 }
 function GetCursorInfo() return cursor end
 CursorHasItem = GetCursorInfo
 function PickupInventoryItem(slot) cursor,gear[slot] = gear[slot],cursor end
-function EquipCursorItem(slot) gear[slot],cursor = cursor,nil end
+function EquipCursorItem(slot)
+    local old = gear[slot]
+    gear[slot],cursor = cursor,nil
+    if old then
+        for i=1,20 do
+            if not bags[i] then bags[i] = old break end
+        end
+    end
+end
 function ClearCursor() cursor=nil end
 
 dofile("GearSwapper.lua")
@@ -102,6 +114,39 @@ assert(uses==2 and db.restore[3]==false and db.restore[4]=="shirt" and db.restor
 ride(false)
 assert(not db.restore and gear[1]=="helm" and not gear[2] and not gear[3] and gear[4]=="shirt")
 
+-- Rapid mount and dismount before the update timer fires.
+mounted = true
+scripts.OnEvent(nil,"PLAYER_MOUNT_DISPLAY_CHANGED")
+ride(false)
+assert(uses==2 and not db.restore and gear[1]=="helm")
+
+-- Combat delays restoration until the player is safe.
+bags = {}
+ride(true)
+combat = true
+ride(false)
+assert(db.restore and gear[1]=="second")
+combat = false
+scripts.OnEvent(nil,"PLAYER_REGEN_ENABLED")
+drain()
+assert(not db.restore and gear[1]=="helm" and not gear[2])
+
+-- Reload with a pending restore and full bags. Retry after freeing space.
+bags = {}
+ride(true)
+for i=1,20 do bags[i] = bags[i] or "filler" end
+mounted = false
+dofile("GearSwapper.lua")
+cmd = SlashCmdList.GEARSWAPPER
+scripts.OnEvent(nil,"PLAYER_LOGIN")
+drain()
+assert(GearSwapperDB==db and db.restore and log[#log]:find("Free a regular bag slot"))
+bags[19],bags[20] = nil,nil
+cmd("retry")
+drain()
+assert(not db.restore and not gear[2] and not gear[3] and gear[4]=="shirt")
+
+local beforeMissing = uses
 bags = {}
 ride(true)
 bags = {}
@@ -120,10 +165,10 @@ combat = false
 cmd("retry")
 cmd("cancel confirm")
 drain()
-assert(not db.restore and not db.pendingSpec and gear[5]=="armor" and uses==4)
+assert(not db.restore and not db.pendingSpec and gear[5]=="armor" and uses==beforeMissing+2)
 assert(db.specs[1]=="Tank" and db.mount=="Other")
 db.restore = "GS Return"
 cmd("cancel confirm")
 drain()
-assert(not db.restore and uses==4)
+assert(not db.restore and uses==beforeMissing+2)
 io.write("Restoration regression checks passed\n")
