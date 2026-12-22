@@ -4,7 +4,7 @@ GearSwapper switches equipment sets when you change talent groups. It also equip
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.4.1** · WoW Forever 1.60.1 · Settings are saved per character.
+**Version 1.4.2** · WoW Forever 1.60.1 · Settings are saved per character.
 
 ## Installation
 
@@ -68,3 +68,18 @@ skipped inside a dungeon are not replayed when you leave.
 ### Upgrading from 1.1
 
 Version 1.2 stores your previous gear in the addon's per-character data. Once you have dismounted and confirmed your gear is back, you can delete the old **GS Return** set from Equipment Manager.
+
+## Offline regression tests
+
+From the repository root, run `lua5.1 tests/run.lua`. The suite loads
+GearSwapper.lua with simulated game events, equipment, inventory and timers.
+It stops at the first failed assertion. To run only the restoration checks,
+use `lua5.1 tests/restore.lua`. GitHub Actions runs the full suite on pushes
+and pull requests.
+
+Each named scenario starts with a fresh simulated character. Use `fire(event)`
+to deliver a registered event and `drain(seconds)` to advance the clock.
+Calling `drain()` without an argument processes all pending callbacks.
+
+These checks exercise the add-on logic. Verify actual inventory permissions,
+event timing and saved-variable persistence in WoW Forever before release.
