@@ -4,7 +4,7 @@ GearSwapper switches equipment sets when you change talent groups. It also equip
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.4.2** · WoW Forever 1.60.1 · Settings are saved per character.
+**Version 1.8.0** · WoW Forever 1.60.1 · Settings are saved per character.
 
 ## Installation
 
@@ -35,13 +35,50 @@ mounted waits until dismount, when GearSwapper restores your previous items
 before applying the new spec set. Avoid enabling another addon's automatic
 spec swaps at the same time.
 
-## Dungeon settings
+## Settings
 
-Under **Settings → AddOns → GearSwapper**, clear **Enable gear swaps in dungeons**
-to stop automatic mount and spec swaps in party dungeons for this character.
-The option starts enabled. Raids and outdoor areas are unaffected. If you enter
-with riding gear on, GearSwapper still restores your previous items. Spec changes
-skipped inside a dungeon are not replayed when you leave.
+Open **Settings → AddOns → GearSwapper**. Changes apply immediately to this
+character. Upgrading keeps your existing assignments and dungeon preference.
+New switches default to on.
+
+- **Enable GearSwapper** controls all automatic swaps. Disable mount or talent
+  swaps separately if you only want one feature.
+- **Riding set** lists your Equipment Manager sets. If a set is marked missing,
+  choose its replacement after renaming or deleting it.
+- **Primary spec** and **Secondary spec** let you configure either talent group
+  without switching specs. Choose **Unassigned** to remove a binding.
+- **Dungeons** and **Raids** independently allow both kinds of swaps. Skipped
+  spec changes are not replayed when you leave.
+- **Retry** resumes pending work after you resolve a problem. GearSwapper still
+  restores your previous items when you turn off riding swaps. While mounted,
+  a pending restore is normal.
+
+### Notifications and minimap
+
+Both options start off. **Chat notifications** shows confirmed swaps in chat.
+Enable **Minimap button** to open settings with a left-click, toggle GearSwapper
+with a right-click, or drag the button around the map.
+
+## Fishing and crafting
+
+Save a fishing set including your pole. **Before equipping the pole**, run
+`/gswap fish Fishing Gear` with your set name. Wait for the swap before casting.
+Use `/gswap stop` to restore both weapons and your other items. Mounting,
+changing zones through a loading screen or reloading ends the session.
+
+Open your own crafting window and type `/gswap profession Workshop` to assign
+a set. Opening that profession equips it and closing it restores your gear.
+This requires a window that exposes a profession ID. Keep bag space for weapons.
+All activity assignments are optional and respect your instance preferences.
+
+## Dungeon and raid outfits
+
+Inside a dungeon or raid, run `/gswap instance Fire Resist` with a saved set name.
+GearSwapper remembers that instance ID across visits and difficulties sharing
+the same ID. The corresponding Dungeons or Raids checkbox must be enabled.
+Leaving restores your previous gear. Mounting or crafting temporarily replaces
+the instance outfit. Switching to an assigned spec takes priority for the rest
+of the visit. Assign the instance set again to reactivate it.
 
 ## Chat commands
 
@@ -53,6 +90,12 @@ skipped inside a dungeon are not replayed when you leave.
 | `/gswap spec` | Show the active talent group and assigned set. |
 | `/gswap spec NAME` | Assign a saved set to the active group. |
 | `/gswap unspec` | Remove the active group's assignment. |
+| `/gswap fish [NAME]` | Start fishing with a saved or previously assigned set. |
+| `/gswap stop` | End fishing. |
+| `/gswap profession [NAME]` | View or assign the open profession�s set. |
+| `/gswap unprofession` | Clear the open profession�s assignment. |
+| `/gswap instance [NAME]` | View or assign the current dungeon or raid outfit. |
+| `/gswap uninstance` | Remove the current instance assignment. |
 | `/gswap off` | Disable automatic swaps and restore any pending gear. |
 | `/gswap on` | Enable automatic swaps. |
 | `/gswap retry` | Retry a swap or restore after fixing a problem. |
