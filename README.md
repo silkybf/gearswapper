@@ -4,7 +4,7 @@ GearSwapper switches equipment sets when you change talent groups. It also equip
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.6.0** 路 WoW Forever 1.60.1 路 Settings are saved per character.
+**Version 1.7.0** 路 WoW Forever 1.60.1 路 Settings are saved per character.
 
 ## Installation
 
@@ -59,6 +59,18 @@ Both options start off. **Chat notifications** reports confirmed gear changes.
 Enable **Minimap button** to open settings with a left-click, toggle GearSwapper
 with a right-click, or drag the button around the map.
 
+## Fishing and crafting
+
+Save a fishing set including your pole. **Before equipping the pole**, run
+`/gswap fish Fishing Gear` with your set name. Wait for the swap before casting.
+Use `/gswap stop` to restore both weapons and your other items. Mounting,
+changing zones through a loading screen or reloading ends the session.
+
+Open your own crafting window and type `/gswap profession Workshop` to assign
+a set. Opening that profession equips it and closing it restores your gear.
+This requires a window that exposes a profession ID. Keep bag space for weapons.
+All activity assignments are optional and respect your instance preferences.
+
 ## Chat commands
 
 | Command | Action |
@@ -69,6 +81,10 @@ with a right-click, or drag the button around the map.
 | `/gswap spec` | Show the active talent group and assigned set. |
 | `/gswap spec NAME` | Assign a saved set to the active group. |
 | `/gswap unspec` | Remove the active group's assignment. |
+| `/gswap fish [NAME]` | Start fishing with a saved or previously assigned set. |
+| `/gswap stop` | End fishing. |
+| `/gswap profession [NAME]` | View or assign the open profession抯 set. |
+| `/gswap unprofession` | Clear the open profession抯 assignment. |
 | `/gswap off` | Disable automatic swaps and restore any pending gear. |
 | `/gswap on` | Enable automatic swaps. |
 | `/gswap retry` | Retry a swap or restore after fixing a problem. |

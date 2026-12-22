@@ -289,4 +289,50 @@ test("Notifications report completed swaps only", function()
     assert(#log==5)
 end)
 
+test("Fishing saves both weapons before a pole displaces the offhand", function()
+    gear[16],gear[17]="sword","shield"
+    outfits["Lake Gear"]={[16]="pole"}
+    cmd("fish Lake Gear")
+    drain()
+    assert(db.restore[17]=="shield" and gear[16]=="pole")
+    bags[2],gear[17]=gear[17],nil
+    combat=true
+    cmd("stop")
+    drain()
+    assert(db.restore)
+    combat=false
+    fire("PLAYER_REGEN_ENABLED")
+    drain()
+    assert(gear[16]=="sword" and gear[17]=="shield" and not db.restore)
+    cmd("fish")
+    drain()
+    ride(true)
+    ride(false)
+    assert(gear[16]=="sword" and gear[1]=="helm" and not db.restore)
+end)
+
+test("Crafting only swaps for the assigned personal profession", function()
+    local linked=false
+    C_TradeSkillUI={GetBaseProfessionInfo=function() return {professionID=7} end,
+        IsTradeSkillLinked=function() return linked end}
+    fire("TRADE_SKILL_SHOW")
+    cmd("profession Tank")
+    drain()
+    assert(gear[5]=="armor")
+    fire("TRADE_SKILL_CLOSE")
+    drain()
+    assert(gear[5]=="chest")
+    linked=true
+    fire("TRADE_SKILL_SHOW")
+    drain()
+    assert(uses==1)
+    linked=false
+    fire("TRADE_SKILL_UPDATE")
+    drain()
+    assert(uses==2)
+    cmd("unprofession")
+    drain()
+    assert(not db.restore and gear[5]=="chest")
+end)
+
 io.write(passed, " isolated scenarios and the restoration suite passed\n")

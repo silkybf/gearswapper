@@ -21,7 +21,7 @@ local function worn(slot)
     return C_Item.GetItemGUID(ItemLocation:CreateFromEquipmentSlot(slot))
 end
 
-local function snapshot(id)
+local function snapshot(id, context)
     local ignored = sets.GetIgnoredSlots and sets.GetIgnoredSlots(id) or {}
     -- Extend the original snapshot atomically when a new set uses more slots.
     local saved, owners = {}, {}
@@ -30,7 +30,9 @@ local function snapshot(id)
         if guid then owners[guid] = slot end
     end
     for slot = 1, 19 do
-        if not ignored[slot] and saved[slot] == nil then
+        -- A two-handed pole can displace an ignored off-hand item.
+        local weapon = context ~= "mount" and (slot == 16 or slot == 17)
+        if (weapon or not ignored[slot]) and saved[slot] == nil then
             local guid = worn(slot)
             if guid == nil then
                 say("Gear information unavailable. Use /gswap retry.")
@@ -44,7 +46,7 @@ local function snapshot(id)
             saved[slot] = guid -- false records an empty slot
         end
     end
-    db.restore = saved
+    db.restore, db.context = saved, context
     return true
 end
 
@@ -98,9 +100,9 @@ local function restore()
         end
     end
     if not pending then
-        db.restore = nil
+        db.restore, db.context = nil, nil
         notify("Previous gear restored.")
-        if db.pendingSpec then schedule() end
+        schedule()
     elseif attempts < 35 and not GetCursorInfo() then
         attempts = attempts + 5
         schedule()
@@ -122,8 +124,25 @@ local function swapsEnabled()
     return db.enabled and (kind ~= "party" or db.dungeons) and (kind ~= "raid" or db.raids)
 end
 
-local function ridingEnabled()
-    return swapsEnabled() and db.mountEnabled and IsMounted()
+local fishing, tradeOpen
+local function professionKey()
+    local api = C_TradeSkillUI
+    if not tradeOpen or not api or not api.GetBaseProfessionInfo then return end
+    if api.IsTradeSkillLinked and api.IsTradeSkillLinked() then return end
+    local info = api.GetBaseProfessionInfo()
+    local id = info and (info.professionID or info.parentProfessionID or info.skillLineID)
+    if id and id > 0 then return "trade:" .. id end
+end
+
+local function temporarySet()
+    if not swapsEnabled() then return end
+    if IsMounted() then
+        if db.mountEnabled then return "mount", db.mount end
+        return
+    end
+    if fishing then return "fish", db.activities.fish end
+    local key = professionKey()
+    if key and db.activities[key] then return key, db.activities[key] end
 end
 
 local specAttempt = 0
@@ -200,53 +219,58 @@ local function update()
     noteGroup()
     -- Flight paths can report mounted. Resume pending work after landing.
     if busy() then return end
-    local riding = ridingEnabled()
-    if not riding and not db.restore and not db.pendingSpec then return end
-
+    local context, name = temporarySet()
+    if not context and not db.restore and not db.pendingSpec then return end
     if not sets or not sets.UseEquipmentSet then
         say("Equipment Manager is unavailable.")
         return
     end
-    if not riding and not db.restore then
+    if not context and not db.restore then
         if swapsEnabled() and db.specEnabled and not IsMounted() then applySpec() end
         return
     end
+    -- Finish one temporary outfit before saving a different activity.
     clearSpecAttempt()
-    if not riding and type(db.restore) == "table" then return restore() end
-    -- Older versions may still have a pending return set name.
+    if type(db.restore) == "table" and context ~= (db.context or "mount") then
+        return restore()
+    end
+    if type(db.restore) == "string" then
+        if context == "mount" then return end
+        context, name = nil, db.restore
+    end
     attempts = 0
-    local name = riding and db.mount or db.restore
     local id = sets.GetEquipmentSetID(name)
     if not id then
-        say("Missing set '" .. name .. "'." .. (riding and " Use /gswap list." or " Use /gswap retry or /gswap cancel."))
+        say("Missing set '" .. name .. "'." .. (context and " Use /gswap list." or " Use /gswap retry or /gswap cancel."))
         return
     end
     if equipped(id) then
-        if not riding then
+        if not context then
             db.restore = nil
-            if db.pendingSpec then schedule() end
+            schedule()
         end
         return
     end
-    if riding and (name == "GS Return") then
+    if context and (name == "GS Return") then
         say("Choose a riding set other than GS Return.")
         return
     end
-    if riding and type(db.restore) ~= "string" and not snapshot(id) then return end
+    if context and not snapshot(id, context) then return end
     local restoreTarget = db.restore
     sets.UseEquipmentSet(id)
     C_Timer.After(1, function()
         if db.restore ~= restoreTarget then return end
-        if UnitOnTaxi("player") or InCombatLockdown() or riding ~= ridingEnabled() then return end
+        local current, target = temporarySet()
+        if busy() or (context and (context ~= current or name ~= target)) then return end
         if not equipped(id) then
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
-        elseif riding then
+        elseif context then
             notify("Equipped " .. name .. ".")
         elseif db.restore == name then
             notify("Previous gear restored.")
             db.restore = nil
             refresh()
-            if db.pendingSpec then schedule() end
+            schedule()
         end
     end)
 end
@@ -261,6 +285,7 @@ for _, event in ipairs({"ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "
 end
 local function setOption(key, value)
     db[key] = value
+    if not swapsEnabled() then fishing = nil end
     if not swapsEnabled() or not db.specEnabled then resetSpec(nil) end
     refresh()
     schedule()
@@ -286,7 +311,10 @@ local function assign(key, name)
             return false
         end
     end
-    if key == "mount" then
+    if type(key) == "string" and key ~= "mount" then
+        db.activities[key] = name
+        schedule()
+    elseif key == "mount" then
         db.mount = name
         schedule()
     else
@@ -442,6 +470,9 @@ local function registerSettings()
     refresh()
 end
 
+for _, event in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_UPDATE"}) do
+    if C_EventUtils and C_EventUtils.IsEventValid(event) then frame:RegisterEvent(event) end
+end
 frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -451,11 +482,18 @@ frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("PLAYER_ALIVE")
 frame:RegisterEvent("PLAYER_UNGHOST")
 frame:SetScript("OnEvent", function(_, event)
+    if event == "TRADE_SKILL_SHOW" then tradeOpen = true end
+    if event == "TRADE_SKILL_CLOSE" then tradeOpen = nil end
+    if event == "TRADE_SKILL_UPDATE" and (not tradeOpen or not db or not next(db.activities)) then return end
+    if event == "PLAYER_ENTERING_WORLD" or (event == "PLAYER_MOUNT_DISPLAY_CHANGED" and IsMounted()) then
+        fishing, tradeOpen = nil, nil
+    end
     if event == "EQUIPMENT_SETS_CHANGED" then refresh() return end
     if event == "PLAYER_LOGIN" then
         GearSwapperDB = GearSwapperDB or { enabled = true, mount = "Mount" }
         db = GearSwapperDB
         db.specs = db.specs or {}
+        db.activities = db.activities or {}
         db.mount = db.mount or "Mount"
         for _, key in ipairs({"enabled", "mountEnabled", "specEnabled", "dungeons", "raids"}) do
             if db[key] == nil then db[key] = true end
@@ -476,7 +514,26 @@ SLASH_GEARSWAPPER1 = "/gswap"
 SlashCmdList.GEARSWAPPER = function(input)
     local cmd, name = input:match("^%s*(%S*)%s*(.-)%s*$")
     cmd = cmd:lower()
-    if cmd == "spec" or cmd == "unspec" then
+    if cmd == "fish" then
+        if name ~= "" and not assign("fish", name) then return end
+        if not db.activities.fish then say("Choose a fishing set with /gswap fish NAME.") return end
+        if not swapsEnabled() or IsMounted() then say("Enable swaps and dismount before fishing.") return end
+        fishing = true
+        schedule()
+        return
+    elseif cmd == "stop" then
+        fishing = nil
+        schedule()
+        return
+    elseif cmd == "profession" or cmd == "unprofession" then
+        local key = professionKey()
+        if not key then say("Open your own crafting window first.") return end
+        if cmd == "unprofession" then
+            assign(key, nil)
+        elseif name ~= "" and not assign(key, name) then return end
+        say("Profession set = " .. (db.activities[key] or "Unassigned"))
+        return
+    elseif cmd == "spec" or cmd == "unspec" then
         local group = activeGroup()
         if not group then say("Active talent group unavailable.") return end
         if cmd == "unspec" then
@@ -502,7 +559,7 @@ SlashCmdList.GEARSWAPPER = function(input)
         elseif name ~= "confirm" then
             say("Use /gswap cancel confirm to forget previous gear permanently. A pending spec set may equip.")
         else
-            db.restore = nil
+            db.restore, db.context, fishing = nil, nil, nil
             attempts = 0
             refresh()
             say("Gear restore cancelled.")
@@ -512,6 +569,7 @@ SlashCmdList.GEARSWAPPER = function(input)
     elseif cmd == "retry" then
         retry()
     else
+        say("/gswap fish [NAME], stop, profession [NAME] or unprofession")
         say("/gswap spec [NAME] to view or bind the current spec, /gswap unspec to clear")
         say("/gswap list, /gswap mount NAME, /gswap on, off, retry or cancel")
         say((db.enabled and "On" or "Off") .. " | Mount = " .. db.mount .. " | Return = Previous gear")
