@@ -4,7 +4,7 @@ GearSwapper switches equipment sets when you change talent groups. It also equip
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.4.0** · WoW Forever 1.60.1 · Settings are saved per character.
+**Version 1.4.2** · WoW Forever 1.60.1 · Settings are saved per character.
 
 ## Installation
 
@@ -20,6 +20,8 @@ The addon remembers individual items before each swap, including which copy of a
 3. Mount to equip the riding set. Dismount to restore your previous gear one slot at a time.
 
 Flight paths do not trigger riding gear. Pending swaps resume after landing. If you already have the riding set equipped when you mount, GearSwapper skips the swap.
+
+You can change riding sets while mounted. GearSwapper keeps the original items for slots already saved and records newly affected slots before switching sets.
 
 ## Gear for each spec
 
@@ -54,13 +56,30 @@ skipped inside a dungeon are not replayed when you leave.
 | `/gswap off` | Disable automatic swaps and restore any pending gear. |
 | `/gswap on` | Enable automatic swaps. |
 | `/gswap retry` | Retry a swap or restore after fixing a problem. |
+| `/gswap cancel` | Show how to abandon a pending restore. |
 
 ## Troubleshooting
 
 - **Dismounted in combat?** GearSwapper waits until combat ends. You may spend the fight in riding gear.
 - **Missing set?** Run `/gswap list` and use the exact set name with `/gswap mount NAME`.
 - **Incomplete restore?** Clear your cursor, make sure the original items are in your bags, free up bag space, then type `/gswap retry`.
+- **Original item permanently gone?** Dismount, leave combat and run `/gswap cancel confirm` while alive and off a flight path. This permanently discards the remaining restore for this character. It leaves your settings intact. A queued spec set may equip immediately.
 
 ### Upgrading from 1.1
 
 Version 1.2 stores your previous gear in the addon's per-character data. Once you have dismounted and confirmed your gear is back, you can delete the old **GS Return** set from Equipment Manager.
+
+## Offline regression tests
+
+From the repository root, run `lua5.1 tests/run.lua`. The suite loads
+GearSwapper.lua with simulated game events, equipment, inventory and timers.
+It stops at the first failed assertion. To run only the restoration checks,
+use `lua5.1 tests/restore.lua`. GitHub Actions runs the full suite on pushes
+and pull requests.
+
+Each named scenario starts with a fresh simulated character. Use `fire(event)`
+to deliver a registered event and `drain(seconds)` to advance the clock.
+Calling `drain()` without an argument processes all pending callbacks.
+
+These checks exercise the add-on logic. Verify actual inventory permissions,
+event timing and saved-variable persistence in WoW Forever before release.

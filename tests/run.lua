@@ -1,0 +1,144 @@
+-- Run with Lua 5.1 from the repository root.
+local passed = 0
+local function test(name, scenario, saved)
+    local env = setmetatable({GearSwapperDB=saved}, {__index=_G})
+    io.write(name, " ... ")
+    setfenv(assert(loadfile("tests/mock.lua")), env)()
+    setfenv(scenario, env)()
+    io.write("ok\n")
+    passed = passed + 1
+end
+
+dofile("tests/restore.lua")
+
+test("First login and invalid bindings", function()
+    assert(db.enabled and db.dungeons and db.mount=="Mount")
+    cmd("spec Unknown")
+    cmd("mount Unknown")
+    drain()
+    assert(not db.specs[1] and db.mount=="Mount" and uses==0)
+end)
+
+test("Mount defers talent swap until the previous gear returns", function()
+    outfits.Tank[1] = "tank helm"
+    db.specs[2] = "Tank"
+    ride(true)
+    group = 2
+    fire("ACTIVE_TALENT_GROUP_CHANGED")
+    drain()
+    assert(db.pendingSpec==2 and gear[1]=="ride" and uses==1)
+    local equip = C_EquipmentSet.UseEquipmentSet
+    C_EquipmentSet.UseEquipmentSet = function(id)
+        assert(id=="Tank" and gear[1]=="helm" and not gear[2] and not db.restore)
+        equip(id)
+    end
+    ride(false)
+    assert(not gear[2] and gear[1]=="tank helm" and not db.restore and not db.pendingSpec and uses==2)
+end)
+
+test("Disabled dungeon change is recorded before leaving", function()
+    db.dungeons, db.specs[2] = false, "Tank"
+    instance, group = "party", 2
+    fire("PLAYER_TALENT_UPDATE")
+    instance = nil
+    fire("PLAYER_ENTERING_WORLD")
+    drain()
+    assert(db.lastGroup==2 and not db.pendingSpec and uses==0)
+    instance = "raid"
+    ride(true)
+    assert(uses==1 and gear[1]=="ride")
+end)
+
+test("Entering a disabled dungeon still restores riding gear", function()
+    db.dungeons = false
+    ride(true)
+    instance = "party"
+    fire("PLAYER_ENTERING_WORLD")
+    drain()
+    assert(not db.restore and gear[1]=="helm" and uses==1)
+end)
+
+test("Failed swap waits for explicit retry", function()
+    fail = true
+    cmd("spec Tank")
+    drain()
+    assert(db.specFailed and uses==1)
+    fail = false
+    fire("PLAYER_REGEN_ENABLED")
+    drain()
+    assert(uses==1 and db.pendingSpec==1)
+    cmd("retry")
+    drain()
+    assert(uses==2 and gear[5]=="armor" and not db.specFailed and not db.pendingSpec)
+end)
+
+test("No overlapping attempts or stale failure after rebinding", function()
+    fail = true
+    cmd("spec Tank")
+    drain(0.3)
+    fire("PLAYER_TALENT_UPDATE")
+    drain(0.3)
+    assert(uses==1)
+    cmd("spec Other")
+    drain(0.7)
+    assert(uses==2 and not db.specFailed and db.pendingSpec==1 and #log==2)
+    gear[1],gear[2],gear[3],gear[4] = "second","chain","pads","uniform"
+    drain()
+    assert(not db.pendingSpec and not db.specFailed and uses==2)
+end)
+
+test("Missing set recovers after manual equip", function()
+    db.specs[2], group = "Gone", 2
+    fire("ACTIVE_COMBAT_CONFIG_CHANGED")
+    drain()
+    assert(db.specFailed and #log==1)
+    fire("PLAYER_ENTERING_WORLD")
+    drain()
+    assert(#log==1)
+    outfits.Gone = {[1]="helm"}
+    fire("PLAYER_TALENT_UPDATE")
+    drain()
+    assert(not db.pendingSpec and not db.specFailed and uses==0)
+end)
+
+test("Flight path and death delay pending work", function()
+    taxi = true
+    ride(true)
+    assert(not db.restore and uses==0)
+    cmd("spec Tank")
+    drain()
+    taxi, mounted, dead = false, false, true
+    fire("PLAYER_CONTROL_GAINED")
+    drain()
+    assert(uses==0 and db.pendingSpec==1)
+    dead = false
+    fire("PLAYER_ALIVE")
+    drain()
+    assert(uses==1 and gear[5]=="armor" and not db.pendingSpec)
+end)
+
+test("Identical item IDs restore by individual GUID", function()
+    function GetInventoryItemID(_,slot) return gear[slot] and 42 end
+    gear[11], gear[12] = "ring A","ring B"
+    outfits.Mount = {[11]="ride A",[12]="ride B"}
+    ride(true)
+    bags = {"ring B","ring A"}
+    ride(false)
+    assert(gear[11]=="ring A" and gear[12]=="ring B" and not db.restore)
+end)
+
+test("Old character settings and named return set", function()
+    assert(db.specs and db.dungeons and db.mount=="Other")
+    assert(not db.restore and gear[5]=="armor" and uses==1)
+end, {enabled=true, mount="Other", restore="Tank"})
+
+test("Saved GUIDs and empty slots survive login", function()
+    assert(not db.dungeons and db.restore[1]=="lost" and db.restore[4]==false)
+    assert(not gear[4])
+    bags[2] = "lost"
+    cmd("retry")
+    drain()
+    assert(not db.restore and gear[1]=="lost" and not gear[4])
+end, {enabled=true, mount="Mount", dungeons=false, restore={[1]="lost",[4]=false}})
+
+io.write(passed, " isolated scenarios and the restoration suite passed\n")
