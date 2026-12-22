@@ -114,7 +114,11 @@ end
 
 local function swapsEnabled()
     local _, kind = IsInInstance()
-    return db.enabled and (kind ~= "party" or db.dungeons)
+    return db.enabled and (kind ~= "party" or db.dungeons) and (kind ~= "raid" or db.raids)
+end
+
+local function ridingEnabled()
+    return swapsEnabled() and db.mountEnabled and IsMounted()
 end
 
 local specAttempt = 0
@@ -134,6 +138,7 @@ local function busy()
     return UnitOnTaxi("player") or InCombatLockdown() or UnitIsDeadOrGhost("player")
 end
 
+local refresh = function() end
 local function applySpec()
     local group = db.pendingSpec
     if not group or group ~= activeGroup() then return end
@@ -157,18 +162,22 @@ local function applySpec()
     C_Timer.After(1, function()
         if attempt ~= specAttempt then return end
         specInFlight = false
-        if db.pendingSpec ~= group or db.specs[group] ~= name or activeGroup() ~= group then return end
+        if db.pendingSpec ~= group or db.specs[group] ~= name or activeGroup() ~= group then
+            refresh()
+            return
+        end
         if equipped(id) then
             resetSpec(nil)
         elseif not busy() and not IsMounted() and not db.restore and swapsEnabled() then
             db.specFailed = true
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
         end
+        refresh()
     end)
 end
 
 local function noteGroup()
-    local allowed = swapsEnabled()
+    local allowed = swapsEnabled() and db.specEnabled
     if not allowed and not db.specFailed then resetSpec(nil) end
     local group = activeGroup()
     if group and group ~= db.lastGroup then
@@ -183,17 +192,19 @@ local function update()
     timer = nil
     if not db then return end
     noteGroup()
-    local allowed = swapsEnabled()
     -- Flight paths can report mounted. Resume pending work after landing.
     if busy() then return end
-    local riding = allowed and IsMounted()
+    local riding = ridingEnabled()
     if not riding and not db.restore and not db.pendingSpec then return end
 
     if not sets or not sets.UseEquipmentSet then
         say("Equipment Manager is unavailable.")
         return
     end
-    if not riding and not db.restore then return applySpec() end
+    if not riding and not db.restore then
+        if swapsEnabled() and db.specEnabled and not IsMounted() then applySpec() end
+        return
+    end
     clearSpecAttempt()
     if not riding and type(db.restore) == "table" then return restore() end
     -- Older versions may still have a pending return set name.
@@ -220,11 +231,12 @@ local function update()
     sets.UseEquipmentSet(id)
     C_Timer.After(1, function()
         if db.restore ~= restoreTarget then return end
-        if UnitOnTaxi("player") or InCombatLockdown() or riding ~= (swapsEnabled() and IsMounted()) then return end
+        if UnitOnTaxi("player") or InCombatLockdown() or riding ~= ridingEnabled() then return end
         if not equipped(id) then
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
         elseif not riding and db.restore == name then
             db.restore = nil
+            refresh()
             if db.pendingSpec then schedule() end
         end
     end)
@@ -232,34 +244,133 @@ end
 
 schedule = function()
     if timer then timer:Cancel() end
-    timer = C_Timer.NewTimer(0.2, update)
+    timer = C_Timer.NewTimer(0.2, function() update() refresh() end)
 end
 
 for _, event in ipairs({"ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_COMBAT_CONFIG_CHANGED"}) do
     if C_EventUtils and C_EventUtils.IsEventValid(event) then frame:RegisterEvent(event) end
 end
-local function registerSettings()
-    local panel = CreateFrame("Frame")
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("GearSwapper")
-
-    local toggle = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    toggle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -16)
-    toggle.Text:SetText("Enable gear swaps in dungeons")
-    toggle:SetChecked(db.dungeons)
-    toggle:SetScript("OnClick", function(self)
-        db.dungeons = not not self:GetChecked()
-        schedule()
-    end)
-
-    local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    hint:SetPoint("TOPLEFT", toggle, "BOTTOMLEFT", 4, -6)
-    hint:SetText("Controls mount and spec swaps for this character in party dungeons. Raids are unaffected.")
-    local category = Settings.RegisterCanvasLayoutCategory(panel, "GearSwapper")
-    Settings.RegisterAddOnCategory(category)
+local function setOption(key, value)
+    db[key] = value
+    if not swapsEnabled() or not db.specEnabled then resetSpec(nil) end
+    refresh()
+    schedule()
 end
 
+local function availableSets()
+    local names = {}
+    for _, id in ipairs(sets.GetEquipmentSetIDs()) do
+        local name = sets.GetEquipmentSetInfo(id)
+        if name and name ~= "GS Return" then names[#names + 1] = name end
+    end
+    table.sort(names)
+    return names
+end
+
+local function assign(key, name)
+    if name then
+        local id = sets.GetEquipmentSetID(name)
+        name = id and sets.GetEquipmentSetInfo(id)
+        if not name or name == "GS Return" then
+            say("Choose a saved set from /gswap list.")
+            refresh()
+            return false
+        end
+    end
+    if key == "mount" then
+        db.mount = name
+        schedule()
+    else
+        db.specs[key] = name
+        if key == activeGroup() then
+            resetSpec(name and swapsEnabled() and db.specEnabled and key or nil)
+            schedule()
+        end
+    end
+    refresh()
+    return true
+end
+
+local function retry()
+    if specInFlight then return end
+    attempts = 0
+    resetSpec(db.pendingSpec)
+    schedule()
+end
+
+local function registerSettings()
+    local panel = CreateFrame("Frame", "GearSwapperPanel")
+    local checks, menus = {}, {}
+    local function label(text, x, y, font)
+        local line = panel:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
+        line:SetPoint("TOPLEFT", x, -y)
+        line:SetText(text)
+        return line
+    end
+    local function check(key, text, x, y)
+        local button = CreateFrame("CheckButton", "GearSwapperToggle_" .. key, panel, "UICheckButtonTemplate")
+        button:SetPoint("TOPLEFT", x, -y)
+        button.Text:SetText(text)
+        button:SetScript("OnClick", function(self) setOption(key, not not self:GetChecked()) end)
+        checks[key] = button
+    end
+    local function selected(key)
+        if key == "mount" then return db.mount end
+        return db.specs[key]
+    end
+    local function selector(key, text, y)
+        label(text, 24, y + 7)
+        local menu = CreateFrame("DropdownButton", "GearSwapperSet_" .. key, panel, "WowStyle1DropdownTemplate")
+        menu:SetPoint("TOPLEFT", 190, -y)
+        menu:SetWidth(220)
+        menu:SetupMenu(function(_, root)
+            local function choice(name)
+                root:CreateRadio(name == "Unassigned" and "Unassigned (set)" or name or "Unassigned", function() return selected(key) == name end,
+                    function() assign(key, name) end)
+            end
+            if key ~= "mount" then choice(nil) end
+            for _, name in ipairs(availableSets()) do choice(name) end
+        end)
+        menus[key] = menu
+    end
+
+    label("GearSwapper", 20, 16, "GameFontNormalLarge")
+    check("enabled", "Enable GearSwapper", 16, 44)
+    check("mountEnabled", "Swap gear when mounting", 16, 86)
+    selector("mount", "Riding set", 122)
+    check("specEnabled", "Swap gear when changing talent groups", 16, 166)
+    selector(1, "Primary spec", 202)
+    selector(2, "Secondary spec", 238)
+    label("Choose sets saved in Equipment Manager. Active assignments apply when safe.", 24, 276, "GameFontHighlightSmall")
+    label("Allow swaps in", 20, 313, "GameFontNormal")
+    check("dungeons", "Dungeons", 16, 334)
+    check("raids", "Raids", 190, 334)
+    local status = label("", 20, 392)
+    local button = CreateFrame("Button", "GearSwapperRetry", panel, "UIPanelButtonTemplate")
+    button:SetPoint("TOPLEFT", 290, -384)
+    button:SetSize(120, 24)
+    button:SetText("Retry")
+    button:SetScript("OnClick", retry)
+
+    refresh = function()
+        if not panel:IsShown() then return end
+        for key, control in pairs(checks) do control:SetChecked(db[key]) end
+        for key, menu in pairs(menus) do
+            local name = selected(key)
+            if name and not sets.GetEquipmentSetID(name) then name = "Missing: " .. name end
+            menu:OverrideText(name or "Unassigned")
+        end
+        status:SetText(db.restore and "Previous gear pending restoration" or
+            (db.pendingSpec and "Spec swap pending" or "No pending swaps"))
+        button:SetEnabled(not specInFlight and (db.restore ~= nil or db.pendingSpec ~= nil))
+    end
+    panel:SetScript("OnShow", refresh)
+    local category = Settings.RegisterCanvasLayoutCategory(panel, "GearSwapper")
+    Settings.RegisterAddOnCategory(category)
+    refresh()
+end
+
+frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
@@ -268,11 +379,15 @@ frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("PLAYER_ALIVE")
 frame:RegisterEvent("PLAYER_UNGHOST")
 frame:SetScript("OnEvent", function(_, event)
+    if event == "EQUIPMENT_SETS_CHANGED" then refresh() return end
     if event == "PLAYER_LOGIN" then
         GearSwapperDB = GearSwapperDB or { enabled = true, mount = "Mount" }
         db = GearSwapperDB
         db.specs = db.specs or {}
-        if db.dungeons == nil then db.dungeons = true end
+        db.mount = db.mount or "Mount"
+        for _, key in ipairs({"enabled", "mountEnabled", "specEnabled", "dungeons", "raids"}) do
+            if db[key] == nil then db[key] = true end
+        end
         registerSettings()
         db.backupID = nil
         db.normal = nil -- Preserve any pending restore from version 1.0.
@@ -291,41 +406,20 @@ SlashCmdList.GEARSWAPPER = function(input)
         local group = activeGroup()
         if not group then say("Active talent group unavailable.") return end
         if cmd == "unspec" then
-            db.specs[group] = nil
-            resetSpec(nil)
-        elseif name ~= "" then
-            local id = sets.GetEquipmentSetID(name)
-            if not id or name == "GS Return" then
-                say("Choose a saved set from /gswap list.")
-                return
-            end
-            db.specs[group] = sets.GetEquipmentSetInfo(id)
-            resetSpec(swapsEnabled() and group or nil)
-            schedule()
+            assign(group, nil)
+        elseif name ~= "" and not assign(group, name) then
+            return
         end
         say("Talent group " .. group .. " = " .. (db.specs[group] or "Unassigned"))
         return
     elseif cmd == "list" then
-        local names = {}
-        for _, id in ipairs(sets.GetEquipmentSetIDs()) do
-            if sets.GetEquipmentSetInfo(id) ~= "GS Return" then
-                names[#names + 1] = sets.GetEquipmentSetInfo(id)
-            end
-        end
+        local names = availableSets()
         say(#names > 0 and table.concat(names, ", ") or "No sets found. Save your riding gear in Equipment Manager.")
         return
     elseif cmd == "mount" and name ~= "" then
-        local id = sets.GetEquipmentSetID(name)
-        if not id or name == "GS Return" then
-            say("Choose a saved riding set from /gswap list.")
-            return
-        end
-        db.mount = sets.GetEquipmentSetInfo(id)
+        if not assign("mount", name) then return end
     elseif cmd == "on" or cmd == "off" then
-        db.enabled = cmd == "on"
-        if not db.enabled then
-            resetSpec(nil)
-        end
+        setOption("enabled", cmd == "on")
     elseif cmd == "cancel" then
         if not db.restore then
             say("No gear restore pending.")
@@ -336,13 +430,13 @@ SlashCmdList.GEARSWAPPER = function(input)
         else
             db.restore = nil
             attempts = 0
+            refresh()
             say("Gear restore cancelled.")
             schedule()
         end
         return
     elseif cmd == "retry" then
-        attempts = 0
-        resetSpec(db.pendingSpec)
+        retry()
     else
         say("/gswap spec [NAME] to view or bind the current spec, /gswap unspec to clear")
         say("/gswap list, /gswap mount NAME, /gswap on, off, retry or cancel")
@@ -350,5 +444,4 @@ SlashCmdList.GEARSWAPPER = function(input)
         return
     end
     say((db.enabled and "On" or "Off") .. " | Mount = " .. db.mount .. " | Return = Previous gear")
-    schedule()
 end

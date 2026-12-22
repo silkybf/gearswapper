@@ -4,7 +4,7 @@ GearSwapper switches equipment sets when you change talent groups. It also equip
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.4.2** · WoW Forever 1.60.1 · Settings are saved per character.
+**Version 1.5.0** · WoW Forever 1.60.1 · Settings are saved per character.
 
 ## Installation
 
@@ -35,13 +35,23 @@ mounted waits until dismount, when GearSwapper restores your previous items
 before applying the new spec set. Avoid enabling another addon's automatic
 spec swaps at the same time.
 
-## Dungeon settings
+## Settings
 
-Under **Settings → AddOns → GearSwapper**, clear **Enable gear swaps in dungeons**
-to stop automatic mount and spec swaps in party dungeons for this character.
-The option starts enabled. Raids and outdoor areas are unaffected. If you enter
-with riding gear on, GearSwapper still restores your previous items. Spec changes
-skipped inside a dungeon are not replayed when you leave.
+Open **Settings → AddOns → GearSwapper**. Changes apply immediately to this
+character. Upgrading keeps your existing assignments and dungeon preference.
+New switches default to on.
+
+- **Enable GearSwapper** controls all automatic swaps. Disable mount or talent
+  swaps separately if you only want one feature.
+- **Riding set** lists your Equipment Manager sets. If a set is marked missing,
+  choose its replacement after renaming or deleting it.
+- **Primary spec** and **Secondary spec** let you configure either talent group
+  without switching specs. Choose **Unassigned** to remove a binding.
+- **Dungeons** and **Raids** independently allow both kinds of swaps. Skipped
+  spec changes are not replayed when you leave.
+- **Retry** resumes pending work after you resolve a problem. GearSwapper still
+  restores your previous items when you turn off riding swaps. While mounted,
+  a pending restore is normal.
 
 ## Chat commands
 
