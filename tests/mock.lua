@@ -25,10 +25,10 @@ function ui:Show()
     self.shown=true
     if self.OnShow then self:OnShow() end
 end
-function ui:Click()
+function ui:Click(key)
     assert(self.enabled~=false)
     if self.kind=="CheckButton" then self.checked=not self.checked end
-    self:OnClick()
+    self:OnClick(key)
 end
 function ui:SetupMenu(generator) self.generate=generator end
 function ui:Menu()
@@ -44,7 +44,25 @@ function CreateFrame(kind,name)
     if name then getfenv(1)[name]=frame end
     return frame
 end
-Settings = {RegisterCanvasLayoutCategory=noop, RegisterAddOnCategory=noop}
+ui.SetFrameLevel, ui.RegisterForClicks, ui.RegisterForDrag = noop, noop, noop
+ui.SetHighlightTexture, ui.SetTexture, ui.ClearAllPoints = noop, noop, noop
+ui.CreateTexture = ui.CreateFontString
+function ui:SetShown(value)
+    if value then self:Show() else
+        self.shown=false
+        if self.OnHide then self:OnHide() end
+    end
+end
+Minimap = {
+    GetWidth=function() return 140 end, GetHeight=function() return 140 end,
+    GetCenter=function() return 100,100 end, GetEffectiveScale=function() return 2 end,
+    GetFrameLevel=function() return 1 end,
+}
+function GetCursorPosition() return 200,300 end
+Settings = {
+    RegisterCanvasLayoutCategory=function(_, name) return {GetID=function() return name end} end,
+    RegisterAddOnCategory=noop, OpenToCategory=function(id) openedCategory=id end,
+}
 SlashCmdList = {}
 local now = 0
 local function enqueue(delay, fn)

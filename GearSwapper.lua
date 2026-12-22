@@ -5,6 +5,10 @@ local function say(message)
     print("|cff66ccffGearSwapper|r " .. message)
 end
 
+local function notify(message)
+    if db.notifications then say(message) end
+end
+
 local function equipped(id)
     local _, _, _, wearing = sets.GetEquipmentSetInfo(id)
     return wearing
@@ -95,6 +99,7 @@ local function restore()
     end
     if not pending then
         db.restore = nil
+        notify("Previous gear restored.")
         if db.pendingSpec then schedule() end
     elseif attempts < 35 and not GetCursorInfo() then
         attempts = attempts + 5
@@ -168,6 +173,7 @@ local function applySpec()
         end
         if equipped(id) then
             resetSpec(nil)
+            notify("Equipped " .. name .. ".")
         elseif not busy() and not IsMounted() and not db.restore and swapsEnabled() then
             db.specFailed = true
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
@@ -234,7 +240,10 @@ local function update()
         if UnitOnTaxi("player") or InCombatLockdown() or riding ~= ridingEnabled() then return end
         if not equipped(id) then
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
-        elseif not riding and db.restore == name then
+        elseif riding then
+            notify("Equipped " .. name .. ".")
+        elseif db.restore == name then
+            notify("Previous gear restored.")
             db.restore = nil
             refresh()
             if db.pendingSpec then schedule() end
@@ -298,6 +307,64 @@ local function retry()
     schedule()
 end
 
+local function createMinimapButton(category)
+    if not Minimap then return end
+    local button = CreateFrame("Button", "GearSwapperMinimap", Minimap)
+    button:SetSize(32, 32)
+    button:SetFrameLevel(Minimap:GetFrameLevel() + 8)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:RegisterForDrag("LeftButton")
+    button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture("Interface\\Icons\\INV_Chest_Plate04")
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER")
+    local rim = button:CreateTexture(nil, "OVERLAY")
+    rim:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    rim:SetSize(54, 54)
+    rim:SetPoint("TOPLEFT")
+
+    local function position()
+        local angle = tonumber(db.minimapAngle) or -2.3
+        button:ClearAllPoints()
+        button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * (Minimap:GetWidth()/2 + 4),
+            math.sin(angle) * (Minimap:GetHeight()/2 + 4))
+    end
+    local function drag()
+        local x, y = Minimap:GetCenter()
+        if not x then return end
+        local cx, cy = GetCursorPosition()
+        local scale = Minimap:GetEffectiveScale()
+        db.minimapAngle = math.atan2(cy/scale - y, cx/scale - x)
+        position()
+    end
+    local function stop(self)
+        self:SetScript("OnUpdate", nil)
+    end
+    button:SetScript("OnShow", position)
+    button:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", drag) end)
+    button:SetScript("OnDragStop", stop)
+    button:SetScript("OnHide", stop)
+    button:SetScript("OnClick", function(_, key)
+        if key == "RightButton" then
+            setOption("enabled", not db.enabled)
+            say(db.enabled and "Enabled." or "Disabled.")
+        elseif Settings.OpenToCategory and category then
+            Settings.OpenToCategory(category:GetID())
+        end
+    end)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(db.enabled and "GearSwapper (on)" or "GearSwapper (off)")
+        GameTooltip:AddLine("Left-click for settings. Right-click to toggle. Drag to move.", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    position()
+    return button
+end
+
+
 local function registerSettings()
     local panel = CreateFrame("Frame", "GearSwapperPanel")
     local checks, menus = {}, {}
@@ -352,7 +419,11 @@ local function registerSettings()
     button:SetText("Retry")
     button:SetScript("OnClick", retry)
 
+    check("notifications", "Chat notifications", 16, 426)
+    check("minimap", "Minimap button", 190, 426)
+    local minimap
     refresh = function()
+        if minimap then minimap:SetShown(db.minimap) end
         if not panel:IsShown() then return end
         for key, control in pairs(checks) do control:SetChecked(db[key]) end
         for key, menu in pairs(menus) do
@@ -367,6 +438,7 @@ local function registerSettings()
     panel:SetScript("OnShow", refresh)
     local category = Settings.RegisterCanvasLayoutCategory(panel, "GearSwapper")
     Settings.RegisterAddOnCategory(category)
+    minimap = createMinimapButton(category)
     refresh()
 end
 
@@ -388,6 +460,8 @@ frame:SetScript("OnEvent", function(_, event)
         for _, key in ipairs({"enabled", "mountEnabled", "specEnabled", "dungeons", "raids"}) do
             if db[key] == nil then db[key] = true end
         end
+        if db.notifications == nil then db.notifications = false end
+        if db.minimap == nil then db.minimap = false end
         registerSettings()
         db.backupID = nil
         db.normal = nil -- Preserve any pending restore from version 1.0.

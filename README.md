@@ -4,7 +4,7 @@ GearSwapper switches equipment sets when you change talent groups. It also equip
 
 The addon remembers individual items before each swap, including which copy of an item you wore and which slots were empty. Switch between raid gear, PvP gear, or an unsaved mix between rides without updating a return set.
 
-**Version 1.5.0** · WoW Forever 1.60.1 · Settings are saved per character.
+**Version 1.6.0** · WoW Forever 1.60.1 · Settings are saved per character.
 
 ## Installation
 
@@ -52,6 +52,12 @@ New switches default to on.
 - **Retry** resumes pending work after you resolve a problem. GearSwapper still
   restores your previous items when you turn off riding swaps. While mounted,
   a pending restore is normal.
+
+### Notifications and minimap
+
+Both options start off. **Chat notifications** reports confirmed gear changes.
+Enable **Minimap button** to open settings with a left-click, toggle GearSwapper
+with a right-click, or drag the button around the map.
 
 ## Chat commands
 
