@@ -19,14 +19,24 @@ end
 
 local function snapshot(id)
     local ignored = sets.GetIgnoredSlots and sets.GetIgnoredSlots(id) or {}
-    local saved = {}
+    -- Extend the original snapshot atomically when a new set uses more slots.
+    local saved, owners = {}, {}
+    for slot, guid in pairs(db.restore or {}) do
+        saved[slot] = guid
+        if guid then owners[guid] = slot end
+    end
     for slot = 1, 19 do
-        if not ignored[slot] then
+        if not ignored[slot] and saved[slot] == nil then
             local guid = worn(slot)
             if guid == nil then
                 say("Gear information unavailable. Use /gswap retry.")
                 return
             end
+            if guid and owners[guid] then
+                say("Move the item in slot " .. slot .. " back to slot " .. owners[guid] .. " and use /gswap retry.")
+                return
+            end
+            if guid then owners[guid] = slot end
             saved[slot] = guid -- false records an empty slot
         end
     end
@@ -58,7 +68,7 @@ local function restore()
     for slot = 1, 19 do
         local guid = db.restore[slot]
         if guid ~= nil and worn(slot) ~= guid then
-            pending = true
+            pending = pending or slot
             if attempts >= 35 or GetCursorInfo() then break end
             local bag, pos = findItem(guid)
             local source
@@ -91,7 +101,9 @@ local function restore()
         schedule()
         return
     else
-        say("Restore incomplete. Check bags, free space and cursor, then /gswap retry.")
+        local reason = GetCursorInfo() and "Clear your cursor."
+            or (db.restore[pending] and "Check bags for the original item." or "Free a regular bag slot.")
+        say("Restore incomplete at slot " .. pending .. ". " .. reason .. " Use /gswap retry or /gswap cancel.")
     end
     attempts = 0
 end
@@ -189,7 +201,7 @@ local function update()
     local name = riding and db.mount or db.restore
     local id = sets.GetEquipmentSetID(name)
     if not id then
-        say("Missing set '" .. name .. "'. Use /gswap list.")
+        say("Missing set '" .. name .. "'." .. (riding and " Use /gswap list." or " Use /gswap retry or /gswap cancel."))
         return
     end
     if equipped(id) then
@@ -203,9 +215,11 @@ local function update()
         say("Choose a riding set other than GS Return.")
         return
     end
-    if riding and not db.restore and not snapshot(id) then return end
+    if riding and type(db.restore) ~= "string" and not snapshot(id) then return end
+    local restoreTarget = db.restore
     sets.UseEquipmentSet(id)
     C_Timer.After(1, function()
+        if db.restore ~= restoreTarget then return end
         if UnitOnTaxi("player") or InCombatLockdown() or riding ~= (swapsEnabled() and IsMounted()) then return end
         if not equipped(id) then
             say("Could not equip '" .. name .. "'. Check your bags and use /gswap retry.")
@@ -312,11 +326,26 @@ SlashCmdList.GEARSWAPPER = function(input)
         if not db.enabled then
             resetSpec(nil)
         end
+    elseif cmd == "cancel" then
+        if not db.restore then
+            say("No gear restore pending.")
+        elseif IsMounted() or busy() then
+            say("Dismount and wait until alive, off taxi and out of combat to cancel.")
+        elseif name ~= "confirm" then
+            say("Use /gswap cancel confirm to forget previous gear permanently. A pending spec set may equip.")
+        else
+            db.restore = nil
+            attempts = 0
+            say("Gear restore cancelled.")
+            schedule()
+        end
+        return
     elseif cmd == "retry" then
+        attempts = 0
         resetSpec(db.pendingSpec)
     else
         say("/gswap spec [NAME] to view or bind the current spec, /gswap unspec to clear")
-        say("/gswap list, /gswap mount NAME, /gswap on, off or retry")
+        say("/gswap list, /gswap mount NAME, /gswap on, off, retry or cancel")
         say((db.enabled and "On" or "Off") .. " | Mount = " .. db.mount .. " | Return = Previous gear")
         return
     end
