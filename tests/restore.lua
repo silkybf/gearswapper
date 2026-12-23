@@ -50,7 +50,7 @@ assert(GearSwapperDB==db and db.restore and log[#log]:find("Free a regular bag s
 bags[19],bags[20] = nil,nil
 cmd("retry")
 drain()
-assert(not db.restore and not gear[2] and not gear[3] and gear[4]=="shirt")
+assert(not db.restore and gear[1]=="helm" and not gear[2] and not gear[3] and gear[4]=="shirt")
 
 local beforeMissing = uses
 bags = {}
