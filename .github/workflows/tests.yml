@@ -11,7 +11,8 @@ jobs:
           persist-credentials: false
       - name: Install Lua 5.1
         run: |
-          sudo apt-get update
-          sudo apt-get install -y lua5.1
+          # The runner's package index usually works. Refresh it only if not.
+          sudo apt-get install -y --no-install-recommends lua5.1 ||
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends lua5.1; }
       - name: Run offline suite
         run: lua5.1 tests/run.lua
