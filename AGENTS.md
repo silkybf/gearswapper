@@ -53,6 +53,9 @@ T3 Code is the primary environment for coordinating development.
 - Resolve confirmed defects before reporting completion.
 - Consolidate agent findings into a single clear response.
 - Avoid unnecessary agent orchestration for straightforward tasks.
+- Do not poll running agents. Rely on completion notifications or use
+  one wait with the longest supported timeout, because each check
+  resends the full conversation to the model.
 
 When independent review is unavailable, complete all other
 appropriate verification and report the outstanding review.
