@@ -273,95 +273,11 @@ Verify the current GitHub configuration when relevant.
 
 ## 8. Local WoW Deployment
 
-The desktop development repository and installed addon
-directory are separate locations.
+Read [docs/agents/deployment.md](docs/agents/deployment.md) before
+deploying or changing deployment scripts.
 
-The intended workflow is:
-
-    Desktop development repository
-                  |
-                  v
-         Local deployment script
-                  |
-                  v
-    WoW/_forever_/Interface/AddOns/GearSwapper
-                  |
-                  v
-            In-game testing
-
-### Source of Truth
-
-- Treat the desktop repository as the development source.
-- Treat the installed addon directory as a deployment target.
-- Never use the installed addon copy as the primary source.
-- Never automatically copy installed addon files back into
-  the repository.
-- Investigate unexpected changes in the installed addon
-  directory before overwriting them.
-
-### Deployment Requirements
-
-- Preserve the existing local deployment mechanism.
-- Inspect existing deployment scripts before changing them.
-- Deploy from the active working directory.
-- Include relevant uncommitted changes.
-- Support local testing without Git commits.
-- Support local testing without GitHub pushes.
-- Support local testing without pull requests.
-- Never automatically switch to main during deployment.
-- Never automatically pull remote changes during deployment.
-- Never automatically publish or release during deployment.
-- Respect the existing authorized local deployment workflow.
-
-### Deployment Contents
-
-Deploy only files required for addon operation.
-
-These may include:
-
-- GearSwapper.toc
-- GearSwapper.lua
-- Additional runtime Lua modules
-- Required XML files
-- Runtime textures and assets
-- Required bundled libraries
-
-Inspect the addon manifest and runtime dependencies when
-determining which files to deploy.
-
-### Deployment Exclusions
-
-Exclude development-only files and directories:
-
-- .git/
-- .github/
-- .gitignore
-- AGENTS.md
-- README.md
-- tests/
-- Development scripts
-- Build caches
-- Editor configuration
-- Temporary files
-- Virtual environments
-- Personal configuration
-- Credentials and secrets
-
-### Deployment Safety
-
-- Validate source and destination paths before copying.
-- Confirm the destination is the intended GearSwapper directory.
-- Prevent accidental nested addon directories.
-- Never modify unrelated addons.
-- Never delete or replace the entire AddOns directory.
-- Never modify the WoW WTF directory.
-- Never overwrite or delete player SavedVariables.
-- Avoid destructive directory synchronization.
-- Verify required runtime files after deployment.
-- Report deployment failures accurately.
-
-A successful deployment confirms file delivery only.
-In-game functionality requires separate verification.
+- Never modify the WoW WTF directory, SavedVariables or other addons.
+- Never use the installed addon copy as the source.
 
 ## 9. Game Compatibility
 
@@ -476,37 +392,8 @@ The per-character SavedVariables database is:
 
 ## 13. User Interface
 
-When implementing the settings interface:
-
-- Follow the native WoW interface style.
-- Use controls supported by the target game client.
-- Integrate with the existing addon settings panel.
-- Keep the interface simple and intuitive.
-- Avoid unnecessary configuration complexity.
-- Support equipment set names containing spaces.
-- Refresh available equipment choices when appropriate.
-- Handle renamed and deleted equipment sets gracefully.
-- Preserve existing slash command functionality.
-- Share validation and settings logic between GUI controls
-  and slash commands.
-- Keep displayed settings synchronized with SavedVariables.
-- Avoid requiring UI reloads unless technically necessary.
-- Provide helpful descriptions for configurable settings.
-- Avoid unnecessary chat output.
-
-Potential settings include:
-
-- Enable or disable GearSwapper
-- Riding equipment set selection
-- Talent group equipment assignments
-- Dungeon swapping preferences
-- Pending restoration status
-- Retry and recovery controls
-
-Implement features within the approved task scope.
-
-Visual appearance and game-client behaviour require separate
-in-game verification.
+Read [docs/agents/user-interface.md](docs/agents/user-interface.md)
+before changing the settings panel or other interface code.
 
 ## 14. Slash Commands
 
@@ -639,50 +526,10 @@ In-game compatibility requires separate validation.
 
 ## 17. In-Game Testing
 
-When the game client is available, verify relevant scenarios:
+Read [docs/agents/in-game-testing.md](docs/agents/in-game-testing.md)
+before planning or recording in-game checks.
 
-- Addon loading without Lua errors
-- Settings panel registration
-- Equipment Manager integration
-- Actual equipment swapping
-- Exact equipment restoration
-- Combat restrictions
-- Flight path behaviour
-- Death and resurrection
-- Dungeon and raid transitions
-- Talent group changes
-- Rapid state changes
-- Missing equipment recovery
-- Full bag recovery
-- UI reloads
-- Logout and reconnect behaviour
-- SavedVariables persistence
-- Settings interface appearance and controls
-- Compatibility with other installed addons
-- Unexpected chat output or repeated errors
-
-Record:
-
-- Addon version
-- Game client version
-- Tested scenarios
-- Expected behaviour
-- Observed behaviour
-- Errors and reproduction steps
-- Remaining limitations
-
-### Development Without Game Access
-
-When the game client is unavailable:
-
-- Continue feature implementation and bug fixes.
-- Complete automated regression testing.
-- Expand simulated API coverage where useful.
-- Complete independent code reviews.
-- Update documentation.
-- Record outstanding in-game verification requirements.
 - Never describe simulated behaviour as confirmed in-game.
-- Avoid blocking unrelated development unnecessarily.
 
 ## 18. Quality Assurance
 
@@ -707,83 +554,17 @@ review suggestion without first assessing its technical merit.
 
 ## 19. Version Management
 
-Use semantic versioning.
+Read [docs/agents/versioning.md](docs/agents/versioning.md) before
+changing any version number.
 
-### Patch Releases
-
-Examples: 1.4.1, 1.4.2
-
-Suitable for:
-
-- Bug fixes
-- Reliability improvements
-- Compatibility corrections
-- Testing improvements
-- Minor maintenance
-
-### Minor Releases
-
-Examples: 1.5.0, 1.6.0
-
-Suitable for:
-
-- New user-facing functionality
-- Settings interface improvements
-- New configuration options
-- Significant backward-compatible enhancements
-
-### Major Releases
-
-Examples: 2.0.0
-
-Suitable for:
-
-- Breaking changes
-- Major architectural changes
-- Incompatible configuration changes
-
-### Version Updates
-
-When preparing an approved version change:
-
-- Update GearSwapper.toc.
-- Update README.md.
-- Update CHANGELOG.md if present.
-- Keep version references consistent.
-- Preserve the correct game interface version.
-- Verify documentation reflects implemented functionality.
-
-Do not automatically increment the version for every commit.
-
-Never create release tags or publish releases without
-Jared's explicit approval.
+- Do not automatically increment the version for every commit.
+- Never create release tags or publish releases without
+  Jared's explicit approval.
 
 ## 20. Documentation
 
-Keep documentation accurate, concise and user-focused.
-
-README.md should cover relevant information including:
-
-- Addon purpose
-- Supported game version
-- Installation
-- Initial configuration
-- Riding gear setup
-- Specialization configuration
-- Settings interface
-- Dungeon preferences
-- Slash commands
-- Recovery procedures
-- Troubleshooting
-- Upgrade instructions
-- Offline testing instructions
-
-Update documentation alongside significant functionality.
-
-Do not document planned functionality as already available.
-
-Keep detailed technical documentation in dedicated files
-when appropriate.
+Read [docs/agents/documentation.md](docs/agents/documentation.md)
+before updating README.md or other documentation.
 
 ## 21. Security and Permissions
 
@@ -802,31 +583,10 @@ when appropriate.
 
 ## 22. Release Workflow
 
-The standard development and release process is:
+Read [docs/agents/release.md](docs/agents/release.md) before
+preparing or performing a release.
 
-1. Synchronize the development environment safely.
-2. Implement changes on develop.
-3. Run automated regression tests.
-4. Complete independent code review.
-5. Resolve confirmed findings.
-6. Update documentation and version information.
-7. Deploy locally when requested.
-8. Perform relevant in-game validation when available.
-9. Push approved changes to develop.
-10. Verify GitHub Actions results.
-11. Review the develop-to-main pull request.
-12. Confirm required checks and conversations are resolved.
-13. Obtain Jared's explicit merge approval.
-14. Squash merge into main.
-15. Verify the resulting main branch.
-16. Reconcile develop with the released main history using
-    an approved, non-destructive approach.
-17. Create a version tag or release only when authorized.
-
-Development pushes and draft pull requests may occur before
-in-game validation to preserve work and support collaboration.
-
-Never automatically delete develop following a release.
+- Never merge, tag or publish without Jared's explicit approval.
 
 ## 23. Definition of Done
 
